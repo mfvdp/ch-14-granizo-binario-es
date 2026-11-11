@@ -1,0 +1,52 @@
+{
+    "name": "granizo-binario",
+    "description": "Juego de reflejos en binario para el Calliope mini 3 con GameKit: cambia cuatro bits, da en el paquete de datos correcto y salva el núcleo.",
+    "license": "MIT",
+    "dependencies": {
+        "device": "*",
+        "settings": "*",
+        "hw---n3": "*"
+    },
+    "files": [
+        "valores-juego.ts",
+        "nucleo-valores.ts",
+        "nucleo-azar.ts",
+        "nucleo-botones.ts",
+        "nucleo-textos.ts",
+        "nucleo-memoria.ts",
+        "nucleo-sonido.ts",
+        "nucleo-pantalla.ts",
+        "nucleo-tutorial.ts",
+        "nucleo-flujo.ts",
+        "textos.ts",
+        "valores.ts",
+        "graficos.ts",
+        "efectos.ts",
+        "progreso.ts",
+        "oleadas.ts",
+        "reglas.ts",
+        "juego.ts",
+        "panel.ts",
+        "cine.ts",
+        "paginas.ts",
+        "tutorial.ts",
+        "main.ts",
+        "README.md"
+    ],
+    "testFiles": [],
+    "targetVersions": {
+        "branch": "master",
+        "tag": "v4.2.1",
+        "target": "4.2.1",
+        "pxt": "13.2.1"
+    },
+    "preferredEditor": "tsprj",
+    "screenSize": {
+        "width": 160,
+        "height": 120
+    },
+    "palette": [
+        "#000000", "#ffffff", "#35e07a", "#148a46", "#f5e04b", "#0f2a1c", "#7df0a8", "#ff3b4a",
+        "#9aa3b5", "#4a5570", "#06160e", "#0d3321", "#9dffc8", "#b8ff5c", "#2a1440", "#06080f"
+    ]
+}
