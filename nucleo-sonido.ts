@@ -36,8 +36,53 @@ namespace Sonido {
     // music.stopAllSounds(). La plantilla nunca empieza melodías, canciones ni sonidos en bucle, así que el resto de
     // stopAllSounds no tenía nada que parar; llamarla metía en el programa el reproductor de canciones entero
     // (unos 14 700 bytes).
+    // En la Calliope mini solo puede usarla el freno de emergencia de alMezclador: justo después de parar, el mezclador
+    // no tiene nada que tocar y entrega un bloque vacío a la salida de sonido. Entonces la salida puede quedarse parada
+    // hasta el próximo reinicio, y cada sonido nuevo se queda en la memoria hasta que se llena y el juego se cuelga.
     //% shim=music::stopPlaying
     function detenerMezclador(): void { }
+
+    // Informe de la memoria: cuántas veces se ha limpiado (byte 0), tamaño (byte 8), bytes libres (byte 12).
+    // En el simulador no hay informe (null).
+    //% shim=pxt::getGCStats
+    function informeMemoria(): Buffer { return null }
+
+    const sonidosActivos: Buffer[] = []         // sonidos del mezclador que quizá aún suenan
+    const finSonidos: number[] = []             // momento en que termina cada uno
+    let ultimoFreno = 0                         // limpiezas contadas en el último freno (0: ninguno)
+
+    // Entrega un bloque al mezclador. El mezclador lo lee mientras suena y cortarSonidos() escribe en él: no entregues
+    // nunca un bloque que haga falta otra vez. Freno de emergencia: si queda libre menos de 1/8 de la memoria, para
+    // el mezclador (como mucho una vez por limpieza).
+    function alMezclador(b: Buffer): void {
+        const ahora = control.millis()
+        for (let i = sonidosActivos.length - 1; i >= 0; i--)
+            if (finSonidos[i] <= ahora) { sonidosActivos.removeAt(i); finSonidos.removeAt(i) }
+        const m = informeMemoria()
+        if (m && m.getNumber(NumberFormat.UInt32LE, 12) * 8 < m.getNumber(NumberFormat.UInt32LE, 8)) {
+            const pasada = m.getNumber(NumberFormat.UInt32LE, 0)
+            if (pasada != ultimoFreno) { ultimoFreno = pasada; detenerMezclador() }
+        }
+        let ms = 50
+        for (let o = 0; o < b.length; o += 12) ms += b.getNumber(NumberFormat.UInt16LE, o + 4)
+        sonidosActivos.push(b)
+        finSonidos.push(ahora + ms)
+        music.playInstructions(0, b)
+    }
+
+    // Deja mudo cada sonido sin parar el mezclador: la onda 0 es silencio y, con 1 ms, los tramos siguientes terminan
+    // enseguida. El simulador toca una copia del bloque, por eso allí (sin informe de la memoria) se para el mezclador.
+    function cortarSonidos(): void {
+        if (!informeMemoria()) detenerMezclador()
+        while (sonidosActivos.length) {
+            const b = sonidosActivos.pop()
+            finSonidos.pop()
+            for (let o = 0; o < b.length; o += 12) {
+                b.setNumber(NumberFormat.UInt8LE, o, 0)
+                b.setNumber(NumberFormat.UInt16LE, o + 4, 1)
+            }
+        }
+    }
 
     // ---- volumen ----
     // Lee «#volume» (si falta: escalón 3 = 192, sin escribir nada; un valor raro va al escalón más cercano),
@@ -144,15 +189,15 @@ namespace Sonido {
     }
 
     // Toca un efecto si su prioridad es >= la del que suena, o si el que suena ya terminó.
-    // Una sola voz: un efecto o una sintonía que suena se corta (detenerMezclador) antes de que empiece el nuevo;
+    // Una sola voz: un efecto o una sintonía que suena se deja mudo (cortarSonidos) antes de que empiece el nuevo;
     // durante la partitura de la intro los efectos solo se mezclan, así la partitura nunca se corta.
     export function tocar(id: number): void {
         if (numeroEscalon == 0 || id < 0 || id >= bufferEfectos.length || !bufferEfectos[id]) return
         const ahora = control.millis()
         const ocupado = ahora < ocupadoHasta
         if (ocupado && prioridadEfectos[id] < prioridadOcupado) return
-        if (ocupado && !suenaPartitura) detenerMezclador()
-        music.playInstructions(0, bufferEfectos[id])
+        if (ocupado && !suenaPartitura) cortarSonidos()
+        alMezclador(bufferEfectos[id].slice(0))
         ocupadoHasta = ahora + duracionEfectos[id]
         prioridadOcupado = prioridadEfectos[id]
     }
@@ -250,21 +295,21 @@ namespace Sonido {
             const o = siguienteNota * BYTES_NOTA
             const t0 = partitura.getNumber(NumberFormat.UInt16LE, o)
             if (t0 > t) break
-            if (t - t0 <= Nucleo.PARTITURA_TARDE_MS) music.playInstructions(0, bufferNota(o, pico))
+            if (t - t0 <= Nucleo.PARTITURA_TARDE_MS) alMezclador(bufferNota(o, pico))
             siguienteNota++
         }
     }
 
     export function notasPartitura(): number { return cantidadNotas }
 
-    // Para todos los sonidos del mezclador y termina la partitura (libera su bloque).
+    // Deja mudos todos los sonidos y termina la partitura (libera su bloque).
     export function detenerTodo(): void {
         suenaPartitura = false
         partitura = null
         cantidadNotas = 0
         siguienteNota = 0
         ocupadoHasta = 0
-        detenerMezclador()
+        cortarSonidos()
     }
 
     // ---- sintonías (un bloque cada una; cualquier efecto las corta) ----
@@ -288,7 +333,7 @@ namespace Sonido {
         escribir(b, n++, SENO, C7, 40, sostenido, 0, C7)
         escribir(b, n++, CUADRADA, G6, 60, 0, 0, G6)
         escribir(b, n++, CUADRADA, G6, 120, Math.idiv(pico * 4, 5), 0, G6)
-        music.playInstructions(0, b.slice(0, n * 12))
+        alMezclador(b.slice(0, n * 12))
         ocupadoHasta = control.millis() + 1020
         prioridadOcupado = 0
     }
@@ -297,7 +342,7 @@ namespace Sonido {
     // silencio. Sin argumentos: una figura neutra que sube. Cada juego debería pasar su propio motivo.
     export function tocarMotivoTitulo(alturas?: number[], pulsoMs?: number): void {
         if (suenaPartitura) { suenaPartitura = false; partitura = null }
-        detenerMezclador()
+        cortarSonidos()
         if (numeroEscalon == 0) return
         if (!alturas || alturas.length == 0) alturas = [C6, E6, G6, 0, E6, G6, C7]
         const pulso = pulsoMs && pulsoMs >= 120 ? pulsoMs : 600
@@ -313,7 +358,7 @@ namespace Sonido {
             escribir(b, n++, SENO, hz || E6, (ultimo ? pulso + 200 : pulso) - 55, v, sostenido, hz || E6)
             escribir(b, n++, SENO, hz || E6, 40, sostenido, 0, hz || E6)
         }
-        music.playInstructions(0, b)
+        alMezclador(b)
         ocupadoHasta = control.millis() + pulso * alturas.length + 200
         prioridadOcupado = 0
     }

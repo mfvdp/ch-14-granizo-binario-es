@@ -619,7 +619,7 @@ namespace Reglas {
         // solo con un objetivo visible
         if (ventanaN > 0 && ventanaEspera == 0 && (hayFirewall || cantidadVisibles() > 0)) {
             ventanaResto += ms * ritmoPct
-            const d = (ventanaResto / 100) | 0
+            const d = Math.idiv(ventanaResto, 100)
             ventanaResto -= d * 100; ventanaN -= d
             if (ventanaN <= 0) { ventanaN = 0; comboN = 0; gradoN = 0 } // sin sonido
         }
@@ -641,7 +641,7 @@ namespace Reglas {
         }
         // los paquetes bajan (los parados se quedan en su y de parada y en la zona de aviso siguen parpadeando)
         const visibleQ = visibleY * Q, avisoQ = avisoY * Q,
-            impactoQ = impactoY * Q, f10 = ms * ritmoPct / 10
+            impactoQ = impactoY * Q, f10 = Math.idiv(ms * ritmoPct, 10)
         for (let i = 0; i < N; i++) {
             const t = pTipo[i]
             if (t == Paquete.Ninguno) continue
@@ -667,7 +667,7 @@ namespace Reglas {
         }
         // el firewall baja; una sonda cada 4 s (escalado como la bajada)
         if (hayFirewall) {
-            firewallYq += (firewallVel10 * f10 / 10) | 0
+            firewallYq += Math.idiv(firewallVel10 * f10, 10)
             if (firewallYq >= impactoQ) {
                 anotar(SUC_IMPACTO_FIREWALL, 0, 0, 0)
                 barajar()
@@ -782,14 +782,17 @@ namespace Reglas {
     export function paqueteValor(i: number): number { return pValor[i] }
     export function paqueteAux(i: number): number { return pAux[i] }
     export function paqueteCarril(i: number): number { return pCarril[i] }
-    export function paqueteY(i: number): number { return Math.floor(pYq[i] / Q) }       // px
+    // píxeles, redondeados hacia abajo (también por encima de la pantalla, donde y es negativa). Math.idiv sigue siendo
+    // un número entero; a / b pondría un número nuevo en la memoria por cada paquete en cada imagen
+    function aPx(q: number): number { return Math.idiv(q + 100 * Q, Q) - 100 }
+    export function paqueteY(i: number): number { return aPx(pYq[i]) }
     export function paqueteAciertos(i: number): number { return pAciertos[i] }
     export function paqueteAviso(i: number): boolean { return (pMarcas[i] & M_AVISO) != 0 }
     export function hayPaquete(i: number): boolean { return pTipo[i] != Paquete.Ninguno }
     // sonda del firewall
     export function esSonda(i: number): boolean { return (pMarcas[i] & M_SONDA) != 0 }
     export function firewallActivo(): boolean { return hayFirewall }
-    export function firewallY(): number { return Math.floor(firewallYq / Q) }
+    export function firewallY(): number { return aPx(firewallYq) }
     export function bloquesFirewall(): number { return bloquesN }
     export function capaFirewall(): number { return capaN }
     export function bloqueEntero(i: number): boolean { return bEntero[i] != 0 }
